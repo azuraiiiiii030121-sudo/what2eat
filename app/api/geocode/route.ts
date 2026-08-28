@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
     if (!unique.has(key2)) unique.set(key2, candidate);
   }
 
-  const candidates = [...unique.values()]
+  const candidates = Array.from(unique.values())
     .sort((a, b) => scoreCandidate(b, address) - scoreCandidate(a, address))
     .slice(0, 8);
 

@@ -15,3 +15,7 @@
 - Next.js 15.5.24 (Maintenance LTS line)
 - React 19.2.8
 - Node.js 18.18+ required
+
+## What2Eat V6 AI
+
+Set `OPENAI_API_KEY` in Vercel (Preview + Production). The app uses OpenAI to turn natural-language food requests into structured intent (place, food/cuisine, occasion, atmosphere, budget, people, radius), then uses AMap for real POI results. If the OpenAI key is unavailable, the app falls back to basic local parsing.

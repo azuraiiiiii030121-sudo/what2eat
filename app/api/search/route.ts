@@ -2,41 +2,87 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const keyword = searchParams.get("keyword") || "餐厅";
-  const radius = Math.min(Number(searchParams.get("radius")) || 1000, 50000);
-  const lng = searchParams.get("lng");
-  const lat = searchParams.get("lat");
-  const location = searchParams.get("location");
-  const key = process.env.AMAP_WEB_SERVICE_KEY;
+function normalize(text: string) { return String(text || "").toLowerCase().replace(/\s+/g, ""); }
+function keywordIsGeneric(keyword: string) { return ["餐厅", "美食", "吃饭", "餐饮"].includes(keyword.trim()); }
 
+const aliases: Record<string, string[]> = {
+  "螺蛳粉": ["螺蛳粉", "螺丝粉"], "日料": ["日本料理", "日本菜"], "韩餐": ["韩国料理", "韩国菜"],
+  "川菜": ["四川菜", "川菜"], "粤菜": ["广东菜", "粤菜"], "湘菜": ["湖南菜", "湘菜"],
+  "西餐": ["外国餐厅", "西餐"], "海鲜": ["海鲜"], "火锅": ["火锅"], "烧烤": ["烧烤"],
+  "寿司": ["寿司"], "拉面": ["拉面"], "咖啡": ["咖啡"], "甜品": ["甜品", "糕点"]
+};
+
+function matchesExact(p: any, term: string) {
+  const t = normalize(term);
+  const fields = [p.name, p.type, p.tag, p.address].map(normalize);
+  if (fields.some(f => f.includes(t))) return true;
+  return (aliases[term] || []).some(a => fields.some(f => f.includes(normalize(a))));
+}
+
+function relevanceScore(p: any, keyword: string, exactTerms: string[], occasion: string, atmosphere: string[]) {
+  const name = normalize(p.name), type = normalize(p.type), tag = normalize(p.tag), address = normalize(p.address);
+  let score = 0;
+  if (!keywordIsGeneric(keyword)) {
+    const k = normalize(keyword);
+    if (name === k) score += 120;
+    else if (name.includes(k)) score += 90;
+    if (type.includes(k)) score += 65;
+    if (tag.includes(k)) score += 55;
+    (aliases[keyword] || []).forEach(a => { const x = normalize(a); if (name.includes(x) || type.includes(x)) score += 55; });
+  }
+  for (const term of exactTerms) if (matchesExact(p, term)) score += 120;
+  const contextWords = [occasion, ...atmosphere].filter(Boolean).flatMap(x => x.split(/[、，, ]+/));
+  for (const word of contextWords) {
+    const w = normalize(word);
+    if (w && (name.includes(w) || type.includes(w) || tag.includes(w) || address.includes(w))) score += 18;
+  }
+  if (p.biz_ext?.rating) score += Math.min(Number(p.biz_ext.rating) || 0, 5) * 2;
+  return score;
+}
+
+export async function GET(request: NextRequest) {
+  const sp = new URL(request.url).searchParams;
+  const keyword = sp.get("keyword") || "餐厅";
+  const keywords = Array.from(new Set((sp.get("keywords") || keyword).split(",").map(x => x.trim()).filter(Boolean))).slice(0, 5);
+  const exactTerms = (sp.get("exactTerms") || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, 5);
+  const occasion = sp.get("occasion") || "";
+  const atmosphere = (sp.get("atmosphere") || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, 6);
+  const radius = Math.min(Number(sp.get("radius")) || 1500, 50000);
+  const lng = sp.get("lng"); const lat = sp.get("lat"); const location = sp.get("location") || "";
+  const key = process.env.AMAP_WEB_SERVICE_KEY;
   if (!key) return NextResponse.json({ error: "未配置高德 Web 服务 Key。" }, { status: 500 });
 
-  let center = "";
-  if (lng && lat) center = `${lng},${lat}`;
-  else if (location) {
+  let center = lng && lat ? `${lng},${lat}` : "";
+  if (!center && location) {
     const geo = await fetch(`https://restapi.amap.com/v3/geocode/geo?${new URLSearchParams({ key, address: location })}`, { cache: "no-store" });
-    const geoData = await geo.json();
-    center = geoData?.geocodes?.[0]?.location || "";
+    const geoData = await geo.json(); center = geoData?.geocodes?.[0]?.location || "";
   }
   if (!center) return NextResponse.json({ error: "请提供有效地点或经纬度。" }, { status: 400 });
 
-  const params = new URLSearchParams({ key, keywords: keyword, location: center, radius: String(radius), offset: "20", page: "1", extensions: "all", sortrule: "distance" });
-  const response = await fetch(`https://restapi.amap.com/v3/place/around?${params}`, { cache: "no-store" });
-  const data = await response.json();
-  if (data.status !== "1") return NextResponse.json({ error: data.info || "高德搜索失败" }, { status: 502 });
+  const all = new Map<string, any>();
+  for (const kw of keywords) {
+    const params = new URLSearchParams({ key, keywords: kw, location: center, radius: String(radius), offset: "50", page: "1", extensions: "all", sortrule: "distance" });
+    const response = await fetch(`https://restapi.amap.com/v3/place/around?${params}`, { cache: "no-store" });
+    const data = await response.json();
+    if (data.status !== "1") continue;
+    for (const p of Array.isArray(data.pois) ? data.pois : []) if (p.id && !all.has(p.id)) all.set(p.id, p);
+  }
 
-  const pois = (data.pois || []).map((p: any) => ({
-    id: p.id,
-    name: p.name,
-    category: p.type || keyword,
-    distance: Number(p.distance) || null,
-    rating: p.biz_ext?.rating ? Number(p.biz_ext.rating) : null,
-    price: p.biz_ext?.cost ? Number(p.biz_ext.cost) : null,
-    address: p.address || p.pname + p.cityname + p.adname,
-    open: p.biz_ext?.open_time || "营业时间暂无",
-    location: p.location,
+  let rawPois = Array.from(all.values());
+  if (exactTerms.length) rawPois = rawPois.filter(p => exactTerms.some(term => matchesExact(p, term)));
+
+  const sorted = rawPois.sort((a, b) => {
+    const relevance = relevanceScore(b, keyword, exactTerms, occasion, atmosphere) - relevanceScore(a, keyword, exactTerms, occasion, atmosphere);
+    if (relevance !== 0) return relevance;
+    return (Number(a.distance) || Infinity) - (Number(b.distance) || Infinity);
+  }).slice(0, 20);
+
+  const pois = sorted.map(p => ({
+    id: p.id, name: p.name, category: p.type || keyword, distance: Number(p.distance) || null,
+    rating: p.biz_ext?.rating ? Number(p.biz_ext.rating) : null, price: p.biz_ext?.cost ? Number(p.biz_ext.cost) : null,
+    address: p.address || [p.pname,p.cityname,p.adname].filter(Boolean).join(""), open: p.biz_ext?.open_time || "营业时间暂无", location: p.location,
+    matched: exactTerms.length ? exactTerms.filter(t => matchesExact(p,t)) : []
   }));
-  return NextResponse.json({ pois, center, location: location || center });
+
+  return NextResponse.json({ pois, center, location: location || center, matchedKeyword: keyword, exactMatch: Boolean(exactTerms.length), searchKeywords: keywords });
 }
