@@ -38,6 +38,10 @@ const examples = [
 export default function Home() {
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("");
+  const [locationName, setLocationName] = useState("");
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationCandidates, setLocationCandidates] = useState<{name:string; address:string; location:string}[]>([]);
+  const [currentLocationDetail, setCurrentLocationDetail] = useState("");
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [locating, setLocating] = useState(false);
@@ -55,10 +59,25 @@ export default function Home() {
     }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      (position) => {
+      async (position) => {
         const { latitude, longitude } = position.coords;
-        setLocation(`${longitude},${latitude}`);
-        setLocating(false);
+        const coords = `${longitude},${latitude}`;
+        setLocation(coords);
+        setLocationCandidates([]);
+        try {
+          const response = await fetch(`/api/reverse-geocode?location=${encodeURIComponent(coords)}`, { cache: "no-store" });
+          const data = await response.json();
+          if (response.ok) {
+            setLocationName(data.name || data.formattedAddress || "我的当前位置");
+            setCurrentLocationDetail(data.address || data.formattedAddress || "");
+          } else {
+            setLocationName("我的当前位置");
+          }
+        } catch {
+          setLocationName("我的当前位置");
+        } finally {
+          setLocating(false);
+        }
       },
       () => {
         setLocating(false);
@@ -66,6 +85,32 @@ export default function Home() {
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 }
     );
+  }
+
+  async function searchLocationText(value: string) {
+    const text = value.trim();
+    setLocationName(text);
+    setLocationCandidates([]);
+    if (!text) return;
+    setLocationLoading(true);
+    try {
+      const response = await fetch(`/api/geocode?address=${encodeURIComponent(text)}`, { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "地点搜索失败");
+      setLocationCandidates(data.candidates || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "地点搜索失败");
+    } finally {
+      setLocationLoading(false);
+    }
+  }
+
+  function chooseLocation(candidate: {name:string; address:string; location:string}) {
+    setLocation(candidate.location);
+    setLocationName(candidate.name || candidate.address);
+    setCurrentLocationDetail(candidate.address || "");
+    setLocationCandidates([]);
+    setError("");
   }
 
   async function handleSearch() {
@@ -151,17 +196,50 @@ export default function Home() {
 
         <div className="hero">
           <div className="eyebrow"><span /> AI 智能找餐厅</div>
-          <h1>今天吃什么？<br /><em>让 AI 帮你决定。</em></h1>
-          <p>用你自己的话告诉我想吃什么、预算、距离和场景。What2Eat 负责理解需求，高德负责找到真实附近餐厅。</p>
+          <h1>想吃什么，<br /><em>What2Eat 来找。</em></h1>
+          <p>告诉我你的口味、预算和场景，也可以指定城市、商圈或写字楼。我们帮你找到真实的餐厅。</p>
 
           <div className="search-panel">
             <div className="location-row">
               <MapPin size={18} />
-              <input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="输入地点，或点击右侧使用我的位置" aria-label="地点" />
-              <button className="location-button" onClick={getMyLocation} disabled={locating}>
-                <LocateFixed size={16} /> {locating ? "定位中…" : "使用我的位置"}
+              <input
+                value={locationName || location}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setLocationName(value);
+                  setCurrentLocationDetail("");
+                  setLocation(value);
+                  setLocationCandidates([]);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    searchLocationText(locationName || location);
+                  }
+                }}
+                placeholder="输入城市、商圈或地址，例如：上海静安寺"
+                aria-label="搜索地点"
+              />
+              <button className="location-button" onClick={() => searchLocationText(locationName || location)} disabled={locationLoading || locating}>
+                <Search size={16} /> {locationLoading ? "查找中…" : "查找地点"}
               </button>
+              <button className="location-button current" onClick={getMyLocation} disabled={locating}>
+                <LocateFixed size={16} /> {locating ? "定位中…" : "我的位置"}
+              </button>
+              {locationCandidates.length > 0 && (
+                <div className="location-candidates">
+                  {locationCandidates.map((candidate, index) => (
+                    <button key={`${candidate.location}-${index}`} onClick={() => chooseLocation(candidate)}>
+                      <MapPin size={15} />
+                      <span><strong>{candidate.name}</strong><small>{candidate.address}</small></span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
+            {currentLocationDetail && locationName && locationName !== "我的当前位置" && (
+              <div className="location-detail"><span>{currentLocationDetail}</span></div>
+            )}
             <div className="search-row">
               <Search size={22} />
               <input value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleSearch()} placeholder="例如：附近2公里内，便宜又适合约会的川菜" aria-label="餐厅需求" />

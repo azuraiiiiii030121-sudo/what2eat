@@ -23,3 +23,7 @@ Optional for live AI parsing:
 - `OPENAI_MODEL` (Config, default `gpt-4o-mini`)
 
 After changing environment variables, redeploy the project.
+
+
+## 地点搜索
+支持输入城市、商圈或具体地址作为搜索中心，也可以一键使用当前位置。选择地点后，高德会将该地点转换为坐标，再搜索附近真实餐厅。
