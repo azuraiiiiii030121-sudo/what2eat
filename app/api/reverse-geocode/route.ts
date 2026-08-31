@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
   const building = component.building?.name || "";
   const street = component.streetNumber?.street || "";
   const number = component.streetNumber?.number || "";
+  const city = component.city || component.province || component.district || "";
   const district = [component.province, component.city, component.district].filter(Boolean).join("");
   const nearbyPoi = Array.isArray(regeo.pois) && regeo.pois.length ? regeo.pois[0] : null;
   const primaryName = building || nearbyPoi?.name || regeo.formatted_address || "当前位置";
@@ -28,6 +29,9 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     name: primaryName,
+    city,
+    province: component.province || "",
+    district: component.district || "",
     address: detail || regeo.formatted_address || "",
     formattedAddress: regeo.formatted_address || "",
     building,
