@@ -69,11 +69,17 @@ export async function GET(request: NextRequest) {
   if (!center) return NextResponse.json({ error: "请提供有效地点或经纬度。" }, { status: 400 });
 
   const all = new Map<string, any>();
-  for (const kw of keywords) {
+  const responses = await Promise.all(keywords.map(async (kw) => {
     const params = new URLSearchParams({ key, keywords: kw, location: center, radius: String(radius), offset: "50", page: "1", extensions: "all", sortrule: "distance" });
-    const response = await fetch(`https://restapi.amap.com/v3/place/around?${params}`, { cache: "no-store" });
-    const data = await response.json();
-    if (data.status !== "1") continue;
+    try {
+      const response = await fetch(`https://restapi.amap.com/v3/place/around?${params}`, { cache: "no-store" });
+      return await response.json();
+    } catch {
+      return null;
+    }
+  }));
+  for (const data of responses) {
+    if (data?.status !== "1") continue;
     for (const p of Array.isArray(data.pois) ? data.pois : []) if (p.id && !all.has(p.id)) all.set(p.id, p);
   }
 
