@@ -43,6 +43,7 @@ function relevanceScore(p: any, keyword: string, exactTerms: string[], occasion:
 }
 
 export async function GET(request: NextRequest) {
+  try {
   const sp = new URL(request.url).searchParams;
   const keyword = sp.get("keyword") || "餐厅";
   const exactTerms = (sp.get("exactTerms") || "").split(",").map(x => x.trim()).filter(Boolean).slice(0, 5);
@@ -69,17 +70,11 @@ export async function GET(request: NextRequest) {
   if (!center) return NextResponse.json({ error: "请提供有效地点或经纬度。" }, { status: 400 });
 
   const all = new Map<string, any>();
-  const responses = await Promise.all(keywords.map(async (kw) => {
+  for (const kw of keywords) {
     const params = new URLSearchParams({ key, keywords: kw, location: center, radius: String(radius), offset: "50", page: "1", extensions: "all", sortrule: "distance" });
-    try {
-      const response = await fetch(`https://restapi.amap.com/v3/place/around?${params}`, { cache: "no-store" });
-      return await response.json();
-    } catch {
-      return null;
-    }
-  }));
-  for (const data of responses) {
-    if (data?.status !== "1") continue;
+    const response = await fetch(`https://restapi.amap.com/v3/place/around?${params}`, { cache: "no-store" });
+    const data = await response.json();
+    if (data.status !== "1") continue;
     for (const p of Array.isArray(data.pois) ? data.pois : []) if (p.id && !all.has(p.id)) all.set(p.id, p);
   }
 
@@ -102,4 +97,8 @@ export async function GET(request: NextRequest) {
   }));
 
   return NextResponse.json({ pois, center, location: location || center, matchedKeyword: keyword, exactMatch: Boolean(exactTerms.length), searchKeywords: keywords });
+  } catch (error) {
+    console.error("AMap search error", error);
+    return NextResponse.json({ error: "高德餐厅搜索暂时失败，请稍后重试。" }, { status: 502 });
+  }
 }

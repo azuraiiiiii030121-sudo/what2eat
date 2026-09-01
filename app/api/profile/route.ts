@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-export const dynamic = "force-dynamic";
-type Profile={favorites:string[];wants:string[];tasted:string[];likes:Record<string,number>;dislikes:Record<string,number>;updatedAt:string};
-const empty=():Profile=>({favorites:[],wants:[],tasted:[],likes:{},dislikes:{},updatedAt:new Date().toISOString()});
-function read(req:NextRequest):Profile{try{const raw=req.cookies.get("what2eat_profile")?.value;if(!raw)return empty();return {...empty(),...JSON.parse(decodeURIComponent(raw))}}catch{return empty()}}
-function save(res:NextResponse,p:Profile){res.cookies.set("what2eat_profile",encodeURIComponent(JSON.stringify(p)),{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production",maxAge:31536000,path:"/"})}
-export async function GET(req:NextRequest){return NextResponse.json(read(req))}
-export async function POST(req:NextRequest){const p=read(req),b=await req.json().catch(()=>({})),action=String(b.action||""),id=String(b.id||""),name=String(b.name||""),key=id||name;const next:Profile={...p,favorites:[...p.favorites],wants:[...p.wants],tasted:[...p.tasted],likes:{...p.likes},dislikes:{...p.dislikes},updatedAt:new Date().toISOString()};const toggle=(a:string[])=>a.includes(id)||a.includes(name)?a.filter(x=>x!==id&&x!==name):[...a,key];if(action==="favorite")next.favorites=toggle(next.favorites);if(action==="want")next.wants=toggle(next.wants);if(action==="tasted")next.tasted=next.tasted.includes(id)||next.tasted.includes(name)?next.tasted:[...next.tasted,key];if(action==="like")next.likes[name]=(next.likes[name]||0)+1;if(action==="dislike")next.dislikes[name]=(next.dislikes[name]||0)+1;const res=NextResponse.json(next);save(res,next);return res}
+import { cookies } from "next/headers";
+export const dynamic="force-dynamic";
+const COOKIE="what2eat-profile-v1";
+type Profile={saved:string[];want:string[];tasted:string[];tastes:Record<string,number>};
+const empty:Profile={saved:[],want:[],tasted:[],tastes:{}};
+function normalize(v:any):Profile{return{saved:Array.isArray(v?.saved)?v.saved.slice(0,200):[],want:Array.isArray(v?.want)?v.want.slice(0,200):[],tasted:Array.isArray(v?.tasted)?v.tasted.slice(0,500):[],tastes:v?.tastes&&typeof v.tastes==="object"?v.tastes:{}}}
+export async function GET(){const c=await cookies();const raw=c.get(COOKIE)?.value;if(!raw)return NextResponse.json(empty);try{return NextResponse.json(normalize(JSON.parse(decodeURIComponent(raw))))}catch{return NextResponse.json(empty)}}
+export async function POST(req:NextRequest){const body=normalize(await req.json().catch(()=>({})));const res=NextResponse.json(body);res.cookies.set(COOKIE,encodeURIComponent(JSON.stringify(body)),{httpOnly:true,sameSite:"lax",secure:process.env.NODE_ENV==="production",path:"/",maxAge:60*60*24*365});return res}

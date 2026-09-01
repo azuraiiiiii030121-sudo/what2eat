@@ -1,16 +1,28 @@
-# What2Eat Phase 1
+# What2Eat Phase 1 — Warm Editorial + Food Agent Foundation
 
-核心：Today 每日午餐/晚餐、美食人格、AI 自然语言搜索、收藏/想吃/品鉴过。
+## 本版
+- 修复前端对非 JSON API 响应导致的 `Failed to fetch` / JSON 解析异常表现
+- 普通搜索：豆包意图理解 + 高德 POI，默认不调用 Manus
+- Today：午餐/晚餐快速推荐，避开已品鉴餐厅
+- Food Personality：根据品鉴/想吃/收藏行为逐步变化
+- 我的：品鉴过 / 想吃 / 收藏统计
+- 使用 HttpOnly Cookie 保存 MVP 用户状态，不使用 localStorage
+- 搜索框提示：可以说说你的想法：菜系 / 人均 / 距离 / 氛围 / 场景
+- Warm Editorial 视觉：暖奶油 + 深咖黑 + 焦糖
+- Manus API 仅预留，不影响普通搜索速度
 
 ## 环境变量
-- AMAP_WEB_SERVICE_KEY：高德 Web 服务 Key（必须）
-- VOLCENGINE_API_KEY：豆包/火山方舟 API Key（可选）
-- VOLCENGINE_MODEL：火山方舟 Endpoint/模型标识（可选）
-- MANUS_API_KEY：仅预留，Phase 1 不调用
+AMAP_WEB_SERVICE_KEY=
+NEXT_PUBLIC_AMAP_JS_KEY=
+NEXT_PUBLIC_AMAP_SECURITY_CODE=
+VOLCENGINE_API_KEY=
+VOLCENGINE_MODEL=
+MANUS_API_KEY= # 可选，当前第一阶段不调用
 
-## 运行
+## Vercel
+环境变量需要在 Vercel Project Settings → Environment Variables 中配置，并重新部署后才生效。
+
+## 本地
 npm install
-npm run dev
-
-用户状态通过 HttpOnly Cookie 保存，不使用 localStorage。
-普通搜索不经过 Manus，避免搜索速度变慢；Manus 留给后续复杂 Agent 任务。
+npm run build
+npm run start
