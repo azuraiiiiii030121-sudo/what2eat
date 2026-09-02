@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 8;
 
 type Intent = {
   location: string;
@@ -113,6 +114,8 @@ export async function POST(request: NextRequest) {
 9. 只返回 JSON，不要 Markdown，不要解释。
 JSON 字段：location, locationMode(city|nearby|explicit), radius(number), keyword, searchKeywords(string[]), exactTerms(string[]), budget(any|low|high), budgetMax(number|null), occasion(string), atmosphere(string[]), people(number|null), sort(match|rating|distance), summary(string)。`;
     const userText = JSON.stringify({ query, currentLocation: suppliedLocation || null, currentCity: currentCity || null }, null, 2);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2500);
     const response = await fetch("https://ark.cn-beijing.volces.com/api/v3/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -124,8 +127,10 @@ JSON 字段：location, locationMode(city|nearby|explicit), radius(number), keyw
         ],
         max_tokens: 700,
         temperature: 0.1
-      })
+      }),
+      signal: controller.signal
     });
+    clearTimeout(timeout);
     const data = await response.json();
     if (!response.ok) throw new Error(data?.error?.message || `豆包请求失败（${response.status}）`);
     const outputText = String(data?.choices?.[0]?.message?.content || "").trim();

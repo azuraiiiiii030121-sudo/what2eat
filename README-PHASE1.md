@@ -26,3 +26,11 @@ MANUS_API_KEY= # 可选，当前第一阶段不调用
 npm install
 npm run build
 npm run start
+
+
+## Phase 1.1 search reliability
+- Normal search does not depend on the Doubao endpoint being available; it falls back to a local intent parser.
+- AMap POI searches run in parallel and are capped to three keywords to avoid Vercel function timeouts.
+- Server-side AMap calls have short timeouts.
+- `/api/health` reports whether the required server environment variables are present without exposing secrets.
+- Required for search: `AMAP_WEB_SERVICE_KEY`. Doubao is optional.

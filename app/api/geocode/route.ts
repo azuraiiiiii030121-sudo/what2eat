@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 8;
 
 type Candidate = { name: string; address: string; location: string; type?: string };
 
@@ -18,48 +19,42 @@ function scoreCandidate(c: Candidate, q: string) {
 export async function GET(request: NextRequest) {
   const address = new URL(request.url).searchParams.get("address")?.trim() || "";
   const key = process.env.AMAP_WEB_SERVICE_KEY;
-  if (!key) return NextResponse.json({ error: "未配置高德 Web 服务 Key。" }, { status: 500 });
+  if (!key) return NextResponse.json({ error: "未配置高德 Web 服务 Key（AMAP_WEB_SERVICE_KEY）。" }, { status: 500 });
   if (!address) return NextResponse.json({ candidates: [] });
 
-  // First use AMap POI text search. It is much better than plain geocoding
-  // for landmarks, buildings, stations and named places such as "华为站".
-  const textParams = new URLSearchParams({
-    key,
-    keywords: address,
-    offset: "10",
-    page: "1",
-    extensions: "all",
-  });
-  const textResponse = await fetch(`https://restapi.amap.com/v3/place/text?${textParams}`, { cache: "no-store" });
-  const textData = await textResponse.json();
+  async function fetchJson(url: string) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2400);
+    try {
+      const r = await fetch(url, { cache: "no-store", signal: controller.signal });
+      const text = await r.text();
+      try { return text ? JSON.parse(text) : {}; } catch { return {}; }
+    } catch (error) {
+      console.error("AMap geocode request failed:", error);
+      return {};
+    } finally { clearTimeout(timer); }
+  }
+
+  const textParams = new URLSearchParams({ key, keywords: address, offset: "10", page: "1", extensions: "all" });
+  const geoParams = new URLSearchParams({ key, address, output: "JSON" });
+  const [textData, geoData] = await Promise.all([
+    fetchJson(`https://restapi.amap.com/v3/place/text?${textParams}`),
+    fetchJson(`https://restapi.amap.com/v3/geocode/geo?${geoParams}`),
+  ]);
+
   const pois: Candidate[] = (textData.pois || []).map((p: any) => ({
     name: p.name || address,
     address: [p.pname, p.cityname, p.adname, p.address].filter(Boolean).join(" "),
-    location: p.location || "",
-    type: p.type || "",
+    location: p.location || "", type: p.type || "",
   })).filter((c: Candidate) => c.location);
-
-  // Plain geocoding is the fallback for addresses that are not POIs.
-  const geoParams = new URLSearchParams({ key, address, output: "JSON" });
-  const geoResponse = await fetch(`https://restapi.amap.com/v3/geocode/geo?${geoParams}`, { cache: "no-store" });
-  const geoData = await geoResponse.json();
   const geos: Candidate[] = (geoData.geocodes || []).map((g: any) => ({
     name: g.formatted_address || address,
     address: [g.province, g.city, g.district, g.township, g.street, g.number].filter(Boolean).join(" "),
-    location: g.location || "",
-    type: "地址",
+    location: g.location || "", type: "地址",
   })).filter((c: Candidate) => c.location);
-
   const merged = [...pois, ...geos];
   const unique = new Map<string, Candidate>();
-  for (const candidate of merged) {
-    const key2 = `${candidate.name}|${candidate.location}`;
-    if (!unique.has(key2)) unique.set(key2, candidate);
-  }
-
-  const candidates = Array.from(unique.values())
-    .sort((a, b) => scoreCandidate(b, address) - scoreCandidate(a, address))
-    .slice(0, 8);
-
+  for (const candidate of merged) { const k = `${candidate.name}|${candidate.location}`; if (!unique.has(k)) unique.set(k, candidate); }
+  const candidates = Array.from(unique.values()).sort((a,b)=>scoreCandidate(b,address)-scoreCandidate(a,address)).slice(0,8);
   return NextResponse.json({ candidates });
 }
