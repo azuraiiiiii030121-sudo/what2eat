@@ -48,7 +48,7 @@ export default function Home(){
   {notice&&<button className="toast" onClick={()=>setNotice("")}>{notice}<X size={14}/></button>}
 
   {activeTab==="search"&&<section className="home-page">
-    <div className="hero-panel"><div className="hero-brand"><div className="eyebrow">WHAT2EAT AI</div><h1>不想纠结吃什么？<br/>交给 What<span>2</span>Eat。</h1><p>直接告诉我你的想法，地点会默认使用你当前所在城市。</p></div>
+    <div className="hero-panel hero-image-panel"><div className="hero-overlay" aria-hidden="true"/><div className="hero-brand"><div className="eyebrow">WHAT2EAT AI</div><h1>不想纠结吃什么？<br/>交给 What<span>2</span>Eat。</h1><p>不用想关键词，说说你此刻的想法。地点会默认使用你当前所在城市。</p></div>
       <div className="search-box"><Search size={22}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleSearch()} placeholder="可以说说你的想法…"/><button onClick={handleSearch} disabled={loading}>{loading?"寻找中…":"找吃的"}<ArrowUpRight size={17}/></button></div>
       <div className="search-hint">可以说说你的想法：菜系 / 人均 / 距离 / 氛围 / 场景</div>
       <div className="quick-row">{examples.map(x=><button key={x} onClick={()=>setQuery(x)}>{x}</button>)}</div>
